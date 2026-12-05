@@ -23,11 +23,13 @@ class BilibiliRequestTest {
             for (status in listOf(412, 429, 500)) {
                 server.enqueue(MockResponse().setResponseCode(status).setBody("private response"))
                 val error = assertFailsWith<BilibiliHttpException> {
-                    BilibiliHttpClient.get<Map<String, Int>>(server.url("/view").toString())
+                    BilibiliHttpClient.get<Map<String, Int>>(server.url("/view?secret=do-not-log").toString())
                 }
                 assertEquals(status, error.statusCode)
                 assertEquals(status in listOf(412,429), error.isRiskControl)
                 assertFalse(error.message!!.contains("private response"))
+                assertFalse(error.message!!.contains("do-not-log"))
+                assertEquals("/view", error.endpoint)
             }
         }
     }

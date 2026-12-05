@@ -59,22 +59,17 @@ object TripleActionApi {
     /**
      * 查询收藏状态。
      */
-    fun favouredByBvid(
+    internal fun favouredByBvid(
         sessData: String,
         biliJct: String,
         buvid3: String?,
         accessKey: String?,
-        bvid: String
+        bvid: String,
+        apiBaseUrl: String = "https://api.bilibili.com"
     ): Boolean {
-        val video = BilibiliHttpClient.get<BilibiliResponse<com.google.gson.JsonObject>>(
-            "https://api.bilibili.com/x/web-interface/view?bvid=$bvid",
-            // 公开元数据不需要用户凭证；鉴权Cookie只用于下面的收藏状态查询。
-            credentialCookieHeader = null
-        )
-        check(video.code == 0) { "B站视频信息错误: ${video.code}" }
-        val aid = video.data?.get("aid")?.asLong ?: error("无法取得视频AV号")
-        check(aid > 0) { "视频AV号无效" }
-        val url = "https://api.bilibili.com/x/v2/fav/video/favoured?aid=$aid"
+        // 只需AV号，无需请求易受限制的视频详情；收藏结果仍由鉴权接口真实返回。
+        val aid = VideoId.aid(bvid)
+        val url = "$apiBaseUrl/x/v2/fav/video/favoured?aid=$aid"
         val cookie = buildCookie(sessData, biliJct, buvid3, accessKey)
         val resp = BilibiliHttpClient.get<BilibiliResponse<FavouredData>>(
             url = url,

@@ -48,7 +48,7 @@ internal object BilibiliHttpClient {
         client.newCall(request).execute().use { resp ->
             val body = online.bingzi.bilibili.video.internal.http.HttpBody.read(resp.body)
             if (!resp.isSuccessful) {
-                throw BilibiliHttpException(resp.code)
+                throw BilibiliHttpException(resp.code, request.url.encodedPath)
             }
             val type = object : TypeToken<T>() {}.type
             return gson.fromJson(body, type)
@@ -79,7 +79,7 @@ internal object BilibiliHttpClient {
         client.newCall(request).execute().use { resp ->
             val body = online.bingzi.bilibili.video.internal.http.HttpBody.read(resp.body)
             if (!resp.isSuccessful) {
-                throw BilibiliHttpException(resp.code)
+                throw BilibiliHttpException(resp.code, request.url.encodedPath)
             }
             val type = object : TypeToken<T>() {}.type
             return gson.fromJson(body, type)
