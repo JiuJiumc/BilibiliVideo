@@ -171,7 +171,8 @@ object CredentialService {
             warning("[CredentialService] 三连状态检测调用失败：${t.message}", t)
             TripleCheckResult(
                 code = TripleCheckCode.TRIPLE_CHECK_FAILED,
-                message = Messages.text("credential.check-failed")
+                message = Messages.text(if (t is online.bingzi.bilibili.video.internal.http.BilibiliHttpException && t.isRiskControl)
+                    "credential.risk-control" else "credential.check-failed")
             )
         }
     }

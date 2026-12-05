@@ -24,6 +24,7 @@ dependencies {
     compileOnly("io.netty:netty-transport:4.2.7.Final")
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation(files("libs/folia-api-26.2.build.7-beta.jar"))
     testImplementation("net.kyori:adventure-api:5.2.0")

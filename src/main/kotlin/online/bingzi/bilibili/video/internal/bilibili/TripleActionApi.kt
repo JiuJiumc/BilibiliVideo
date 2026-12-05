@@ -68,7 +68,8 @@ object TripleActionApi {
     ): Boolean {
         val video = BilibiliHttpClient.get<BilibiliResponse<com.google.gson.JsonObject>>(
             "https://api.bilibili.com/x/web-interface/view?bvid=$bvid",
-            buildCookie(sessData, biliJct, buvid3, accessKey)
+            // 公开元数据不需要用户凭证；鉴权Cookie只用于下面的收藏状态查询。
+            credentialCookieHeader = null
         )
         check(video.code == 0) { "B站视频信息错误: ${video.code}" }
         val aid = video.data?.get("aid")?.asLong ?: error("无法取得视频AV号")

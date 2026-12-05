@@ -99,6 +99,8 @@ credential:
   expired: "B 站凭证已过期。"
   check-success: "三连状态检测成功。"
   check-failed: "调用 B 站接口失败，请稍后重试或检查凭证。"
+  # HTTP 412/429：访问被限制，不据此禁用登录凭证；旧配置缺此项时使用内置默认值。
+  risk-control: "§eB站暂时限制了检测请求，请稍后再试，避免连续点击；无需因此解绑重登。"
 
 reward:
   unregistered: "该稿件未在 config.yml 的 reward.videos 中登记，无法领取奖励。"

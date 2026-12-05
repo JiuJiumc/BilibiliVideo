@@ -31,15 +31,15 @@ internal object BilibiliHttpClient {
 
     inline fun <reified T> get(
         url: String,
-        credentialCookieHeader: String,
+        credentialCookieHeader: String? = null,
         headers: Map<String, String> = emptyMap()
     ): T {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", defaultUserAgent())
             .header("Referer", "https://www.bilibili.com/")
-            .header("Cookie", credentialCookieHeader)
             .apply {
+                credentialCookieHeader?.takeIf { it.isNotBlank() }?.let { header("Cookie", it) }
                 headers.forEach { (k, v) -> header(k, v) }
             }
             .get()
@@ -48,7 +48,7 @@ internal object BilibiliHttpClient {
         client.newCall(request).execute().use { resp ->
             val body = online.bingzi.bilibili.video.internal.http.HttpBody.read(resp.body)
             if (!resp.isSuccessful) {
-                error("HTTP GET failed: $url, code=${resp.code}")
+                throw BilibiliHttpException(resp.code)
             }
             val type = object : TypeToken<T>() {}.type
             return gson.fromJson(body, type)
@@ -79,7 +79,7 @@ internal object BilibiliHttpClient {
         client.newCall(request).execute().use { resp ->
             val body = online.bingzi.bilibili.video.internal.http.HttpBody.read(resp.body)
             if (!resp.isSuccessful) {
-                error("HTTP POST failed: $url, code=${resp.code}")
+                throw BilibiliHttpException(resp.code)
             }
             val type = object : TypeToken<T>() {}.type
             return gson.fromJson(body, type)
