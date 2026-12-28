@@ -7,6 +7,23 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class QrDropGuardTest {
+    @Test fun overlayOnlyWhileBinding() {
+        val ch = channel()
+        val guard = QrDropGuard(ch, { it == "Q" }, { if (it == "hand") "qr" else it }) { true }
+        try {
+            guard.install()
+            ch.runPendingTasks()
+            repeat(100) {
+                ch.writeOutbound("hand", "other")
+                assertEquals("qr", ch.readOutbound<String>())
+                assertEquals("other", ch.readOutbound<String>())
+                assertNull(ch.readOutbound<Any>())
+            }
+            ch.writeInbound("Q")
+            ch.writeOutbound("hand")
+            assertEquals("hand", ch.readOutbound<String>())
+        } finally { guard.close(); ch.finishAndReleaseAll() }
+    }
     private fun channel() = EmbeddedChannel().apply { pipeline().addLast("packet_handler", ChannelInboundHandlerAdapter()) }
     @Test fun `Q and control Q close display and never forward real drop even with empty hand`() {
         for (action in listOf("DROP_ITEM", "DROP_ALL_ITEMS")) {

@@ -44,9 +44,6 @@ object VirtualItemSession {
                                     player.inventory.heldItemSlot != entry.slot ||
                                     player.openInventory.type != org.bukkit.event.inventory.InventoryType.CRAFTING) {
                                     restoreItem(player)
-                                } else {
-                                    updateText(entry.payload.item)
-                                    NMSPacketHandler.instance.sendSlotItem(player, 36 + entry.slot, entry.payload.item)
                                 }
                             }
                         } catch (t: Throwable) {
@@ -67,7 +64,7 @@ object VirtualItemSession {
         meta.mapId = VIRTUAL_MAP_ID
         item.itemMeta = meta
         updateText(item)
-        // 关菜单后可能还有已排队的真实背包同步；后续限时刷新会重新补上覆盖层。
+        // 关菜单后可能还有已排队的真实背包同步；出站时在对应槽显示二维码。
         player.closeInventory()
         val entry = QrDisplaySessions.Entry(player.inventory.heldItemSlot,
             System.currentTimeMillis() + online.bingzi.bilibili.video.internal.SafetySettings.sessionMillis, Display(item))
@@ -76,7 +73,7 @@ object VirtualItemSession {
         check(sessions.put(player.uniqueId, entry)) { Messages.text("qr-display.capacity") }
         try {
             val uuid = player.uniqueId
-            entry.payload.guard = NMSPacketHandler.instance.watchDrop(player) {
+            entry.payload.guard = NMSPacketHandler.instance.watchDrop(player, entry.slot, item) {
                 // Q在真实主手为空时不会产生PlayerDropItemEvent，因此在入站动作处结束显示。
                 if (!sessions.remove(uuid, entry)) false else {
                     entry.payload.guard?.close()
@@ -99,7 +96,7 @@ object VirtualItemSession {
         val name = ChatMessages.codes(Messages.text("qr-display.qr-item-name"))
         val lore = ChatMessages.codes(Messages.text("qr-display.qr-item-lore"))
         val meta = item.itemMeta
-        // 配置没变时不重复写入元数据；reload后下次补发自动更新。
+        // 配置没变时不重复写入元数据；下次打开时应用最新配置。
         val lines = if (lore.isEmpty()) emptyList() else lore.lines()
         if (meta.displayName != name || meta.lore.orEmpty() != lines) {
             meta.setDisplayName(name)

@@ -25,9 +25,12 @@ command:
   player-only: "[BV] 此命令只能在游戏内执行。"
   # 可用变量：{sub}
   video-usage: "[BV] 用法：/jjblbl {sub} <真实BV号或官方视频网址>"
-  video-qr-generated: "[BV] 已生成视频跳转二维码，扫码打开视频。"
+  video-title: "啾啾空岛 · 查看视频"
+  video-open: "打开哔哩哔哩"
+  video-close: "取消"
+  video-tip: "将在浏览器中打开 B 站视频 {bvid}"
   help-main: "[BV] /jjblbl open 打开界面；/jjblbl qrcode 扫码绑定；/jjblbl status 查看绑定"
-  help-video: "[BV] /jjblbl videoqr <BV号> 视频二维码；/jjblbl triple <BV号> 检查；/jjblbl reward <BV号> 领奖"
+  help-video: "[BV] /jjblbl videoqr <BV号> 视频链接；/jjblbl triple <BV号> 检查；/jjblbl reward <BV号> 领奖"
   help-admin: "[BV] /jjblbl reload；/jjblbl admin credential list/info <标签>；控制台：jjblbl admin unbind <玩家名/UUID/UID>"
   # 可用变量：{message}
   result: "[BV] {message}"
