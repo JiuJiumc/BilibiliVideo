@@ -6,7 +6,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** 会话不存活体玩家；每个会话最多有一个待调度刷新，旧回调不能覆盖新显示。 */
 internal class QrDisplaySessions<T>(private val capacity: () -> Int) {
-    class Entry<T>(val slot: Int, val deadline: Long, val payload: T) {
+    class Entry<T>(slot: Int, val deadline: Long, val payload: T, val video: Boolean = false) {
+        var slot = slot
+            private set
+
+        // 只在玩家实体线程移动覆盖层，切槽不续期。
+        fun follow(held: Int, restore: (Int) -> Unit): Boolean {
+            if (held == slot) return true
+            if (!video) return false
+            restore(slot)
+            slot = held
+            return true
+        }
         val queued = AtomicBoolean(false)
     }
     private val entries = ConcurrentHashMap<UUID, Entry<T>>()
@@ -15,6 +26,7 @@ internal class QrDisplaySessions<T>(private val capacity: () -> Int) {
         entries[id] = entry
         return true
     }
+    fun get(id: UUID) = entries[id]
     fun current(id: UUID, entry: Entry<T>) = entries[id] === entry
     fun remove(id: UUID): Entry<T>? = entries.remove(id)
     fun remove(id: UUID, entry: Entry<T>) = entries.remove(id, entry)

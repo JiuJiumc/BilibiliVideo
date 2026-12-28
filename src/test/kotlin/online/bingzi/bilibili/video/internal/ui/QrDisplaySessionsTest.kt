@@ -7,6 +7,18 @@ import org.junit.jupiter.api.Test
 import kotlin.test.*
 
 class QrDisplaySessionsTest {
+    @Test fun videoFollowsHandWithoutExtendingDeadlineOrLeavingCopies() {
+        val entry = QrDisplaySessions.Entry(0, 123L, "video", video = true)
+        val restored = mutableListOf<Int>()
+        for (held in listOf(0, 8, 8, 4, 0)) {
+            assertTrue(entry.follow(held) { restored.add(it) })
+            assertEquals(held, entry.slot)
+        }
+        assertEquals(listOf(0, 8, 4), restored)
+        assertEquals(123L, entry.deadline)
+        val login = QrDisplaySessions.Entry(0, 123L, "login")
+        assertFalse(login.follow(1) { fail("login must dismiss") })
+    }
     @Test fun `inventory overwrite can be repaired while old queued tasks cannot revive replaced map`() {
         val table = QrDisplaySessions<String> { 2 }
         val id = UUID.randomUUID()

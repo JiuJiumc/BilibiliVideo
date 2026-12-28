@@ -32,6 +32,22 @@ object VirtualItemSession {
         Thread(r, "JiuJiublbl-MapExpiry").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
 
+    private fun restoreSlot(player: Player, slot: Int) {
+        val real = player.inventory.getItem(slot) ?: org.bukkit.inventory.ItemStack(org.bukkit.Material.AIR)
+        NMSPacketHandler.instance.sendSlotItem(player, 36 + slot, real)
+    }
+
+    fun showingVideo(uuid: UUID) = sessions.get(uuid)?.video == true
+
+    // 切槽事件早于实际槽位提交，下一 tick 读取最终槽位。
+    fun followVideo(player: Player) {
+        val id = player.uniqueId
+        val entry = sessions.get(id) ?: return
+        if (!entry.video || entry.slot == player.inventory.heldItemSlot) return
+        entry.follow(player.inventory.heldItemSlot) { restoreSlot(player, it) }
+        NMSPacketHandler.instance.sendSlotItem(player, 36 + entry.slot, entry.payload.item)
+    }
+
     fun initialize() {
         expiry.scheduleWithFixedDelay({
             sessions.forEach { uuid, entry ->
@@ -41,8 +57,8 @@ object VirtualItemSession {
                         try {
                             if (sessions.current(uuid, entry)) {
                                 if (System.currentTimeMillis() >= entry.deadline || player.isDead ||
-                                    player.inventory.heldItemSlot != entry.slot ||
-                                    player.openInventory.type != org.bukkit.event.inventory.InventoryType.CRAFTING) {
+                                    !entry.follow(player.inventory.heldItemSlot) { restoreSlot(player, it) } ||
+                                    (!entry.video && player.openInventory.type != org.bukkit.event.inventory.InventoryType.CRAFTING)) {
                                     restoreItem(player)
                                 } else {
                                     updateText(entry.payload.item)
@@ -60,7 +76,7 @@ object VirtualItemSession {
     }
 
     @Suppress("DEPRECATION")
-    fun sendVirtualItem(player: Player, qrUrl: String) {
+    fun sendVirtualItem(player: Player, qrUrl: String, video: Boolean = false) {
         val image = QrCodeGenerator.generateQrImage(qrUrl, 128)
         val item = org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP)
         val meta = item.itemMeta as org.bukkit.inventory.meta.MapMeta
@@ -70,9 +86,9 @@ object VirtualItemSession {
         // 关菜单后可能还有已排队的真实背包同步；后续限时刷新会重新补上覆盖层。
         player.closeInventory()
         val entry = QrDisplaySessions.Entry(player.inventory.heldItemSlot,
-            System.currentTimeMillis() + online.bingzi.bilibili.video.internal.SafetySettings.sessionMillis, Display(item))
+            System.currentTimeMillis() + online.bingzi.bilibili.video.internal.SafetySettings.sessionMillis, Display(item), video)
         // 同玩家换二维码时关闭旧监听；真实背包始终不变。
-        sessions.remove(player.uniqueId)?.payload?.guard?.close()
+        restoreItem(player)
         check(sessions.put(player.uniqueId, entry)) { Messages.text("qr-display.capacity") }
         try {
             val uuid = player.uniqueId

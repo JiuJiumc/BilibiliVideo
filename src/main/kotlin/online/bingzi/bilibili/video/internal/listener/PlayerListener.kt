@@ -34,7 +34,11 @@ object PlayerListener : Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
-    fun onHeld(event: PlayerItemHeldEvent) { dismiss(event.player) }
+    fun onHeld(event: PlayerItemHeldEvent) {
+        val id = event.player.uniqueId
+        if (!VirtualItemSession.showingVideo(id)) dismiss(event.player)
+        else if (!event.isCancelled) TaskScheduler.entity(id) { VirtualItemSession.followVideo(it) }
+    }
 
     @EventHandler(priority = EventPriority.HIGHEST)
     fun onSwap(event: PlayerSwapHandItemsEvent) { if (dismiss(event.player)) event.isCancelled = true }
