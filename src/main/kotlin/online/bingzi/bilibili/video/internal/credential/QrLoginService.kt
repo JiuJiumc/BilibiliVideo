@@ -202,7 +202,7 @@ object QrLoginService {
         }
 
         TaskScheduler.entity(playerUuid, retired = { VirtualItemSession.cleanup(playerUuid) }) {
-            if (!sessions.containsKey(playerUuid) && !VirtualItemSession.showingVideo(playerUuid)) VirtualItemSession.restoreItem(it)
+            if (!sessions.containsKey(playerUuid)) VirtualItemSession.restoreItem(it)
         }
     }
 

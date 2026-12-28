@@ -30,6 +30,39 @@ class NMSPacketHandlerImpl : NMSPacketHandler() {
         .getConstructor(mapId, Byte::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
             Optional::class.java, Optional::class.java)
 
+    private val directSlot = slotConstructor.declaringClass.getMethod("slot")
+    private val single = Class.forName("net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket")
+    private val full = Class.forName("net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket")
+    private val intType = Integer.TYPE
+    private val singleCtor = single.getConstructor(intType, intType, intType, itemClass)
+    private val fullCtor = full.getConstructor(intType, intType, List::class.java, itemClass)
+    private val singleId = single.getMethod("getContainerId")
+    private val singleState = single.getMethod("getStateId")
+    private val singleSlot = single.getMethod("getSlot")
+    private val fullId = full.getMethod("containerId")
+    private val fullState = full.getMethod("stateId")
+    private val fullItems = full.getMethod("items")
+    private val fullCursor = full.getMethod("carriedItem")
+
+    // 仅操作此连接的发包快照，保留容器序号、光标物品及其他格；不读取玩家或改动共享包。
+    private fun overlay(packet: Any, slot: Int, snapshot: Any): Any {
+        val index = 36 + slot
+        return when {
+            slotConstructor.declaringClass.isInstance(packet) && directSlot.invoke(packet) == slot ->
+                slotConstructor.newInstance(slot, snapshot)
+            single.isInstance(packet) && singleId.invoke(packet) == 0 && singleSlot.invoke(packet) == index ->
+                singleCtor.newInstance(0, singleState.invoke(packet), index, snapshot)
+            full.isInstance(packet) && fullId.invoke(packet) == 0 -> {
+                val items = fullItems.invoke(packet) as List<*>
+                if (index !in items.indices) return packet
+                val copy = items.toMutableList()
+                copy[index] = snapshot
+                fullCtor.newInstance(0, fullState.invoke(packet), copy, fullCursor.invoke(packet))
+            }
+            else -> packet
+        }
+    }
+
     private fun sendPacket(player: Player, packet: Any) {
         send.invoke(connectionField.get(craftPlayer.invoke(player)), packet)
     }
@@ -39,12 +72,13 @@ class NMSPacketHandlerImpl : NMSPacketHandler() {
         sendPacket(player, slotConstructor.newInstance(slot - 36, craftItem.invoke(null, item)))
     }
     override fun refreshInventory(player: Player) { player.updateInventory() }
-    override fun watchDrop(player: Player, onDrop: () -> Boolean): AutoCloseable {
+    override fun watchDrop(player: Player, slot: Int, item: ItemStack, onDrop: () -> Boolean): AutoCloseable {
         val listener = connectionField.get(craftPlayer.invoke(player))
         val channel = channelField.get(networkConnection.get(listener)) as io.netty.channel.Channel
+        val snapshot = craftItem.invoke(null, item)
         return QrDropGuard(channel, { packet ->
             actionPacket.isInstance(packet) && (getAction.invoke(packet) as Enum<*>).name in setOf("DROP_ITEM", "DROP_ALL_ITEMS")
-        }, onDrop).also { it.install() }
+        }, { overlay(it, slot, snapshot) }, onDrop).also { it.install() }
     }
     override fun sendMapData(player: Player, mapId: Int, colors: ByteArray) {
         require(colors.size == 128 * 128)

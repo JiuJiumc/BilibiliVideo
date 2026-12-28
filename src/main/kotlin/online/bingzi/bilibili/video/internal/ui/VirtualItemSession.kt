@@ -32,22 +32,6 @@ object VirtualItemSession {
         Thread(r, "JiuJiublbl-MapExpiry").apply { isDaemon = true }
     }.apply { removeOnCancelPolicy = true }
 
-    private fun restoreSlot(player: Player, slot: Int) {
-        val real = player.inventory.getItem(slot) ?: org.bukkit.inventory.ItemStack(org.bukkit.Material.AIR)
-        NMSPacketHandler.instance.sendSlotItem(player, 36 + slot, real)
-    }
-
-    fun showingVideo(uuid: UUID) = sessions.get(uuid)?.video == true
-
-    // 切槽事件早于实际槽位提交，下一 tick 读取最终槽位。
-    fun followVideo(player: Player) {
-        val id = player.uniqueId
-        val entry = sessions.get(id) ?: return
-        if (!entry.video || entry.slot == player.inventory.heldItemSlot) return
-        entry.follow(player.inventory.heldItemSlot) { restoreSlot(player, it) }
-        NMSPacketHandler.instance.sendSlotItem(player, 36 + entry.slot, entry.payload.item)
-    }
-
     fun initialize() {
         expiry.scheduleWithFixedDelay({
             sessions.forEach { uuid, entry ->
@@ -57,12 +41,9 @@ object VirtualItemSession {
                         try {
                             if (sessions.current(uuid, entry)) {
                                 if (System.currentTimeMillis() >= entry.deadline || player.isDead ||
-                                    !entry.follow(player.inventory.heldItemSlot) { restoreSlot(player, it) } ||
-                                    (!entry.video && player.openInventory.type != org.bukkit.event.inventory.InventoryType.CRAFTING)) {
+                                    player.inventory.heldItemSlot != entry.slot ||
+                                    player.openInventory.type != org.bukkit.event.inventory.InventoryType.CRAFTING) {
                                     restoreItem(player)
-                                } else {
-                                    updateText(entry.payload.item)
-                                    NMSPacketHandler.instance.sendSlotItem(player, 36 + entry.slot, entry.payload.item)
                                 }
                             }
                         } catch (t: Throwable) {
@@ -76,23 +57,23 @@ object VirtualItemSession {
     }
 
     @Suppress("DEPRECATION")
-    fun sendVirtualItem(player: Player, qrUrl: String, video: Boolean = false) {
+    fun sendVirtualItem(player: Player, qrUrl: String) {
         val image = QrCodeGenerator.generateQrImage(qrUrl, 128)
         val item = org.bukkit.inventory.ItemStack(org.bukkit.Material.FILLED_MAP)
         val meta = item.itemMeta as org.bukkit.inventory.meta.MapMeta
         meta.mapId = VIRTUAL_MAP_ID
         item.itemMeta = meta
         updateText(item)
-        // 关菜单后可能还有已排队的真实背包同步；后续限时刷新会重新补上覆盖层。
+        // 关菜单后可能还有已排队的真实背包同步；出站时在对应槽显示二维码。
         player.closeInventory()
         val entry = QrDisplaySessions.Entry(player.inventory.heldItemSlot,
-            System.currentTimeMillis() + online.bingzi.bilibili.video.internal.SafetySettings.sessionMillis, Display(item), video)
+            System.currentTimeMillis() + online.bingzi.bilibili.video.internal.SafetySettings.sessionMillis, Display(item))
         // 同玩家换二维码时关闭旧监听；真实背包始终不变。
-        restoreItem(player)
+        sessions.remove(player.uniqueId)?.payload?.guard?.close()
         check(sessions.put(player.uniqueId, entry)) { Messages.text("qr-display.capacity") }
         try {
             val uuid = player.uniqueId
-            entry.payload.guard = NMSPacketHandler.instance.watchDrop(player) {
+            entry.payload.guard = NMSPacketHandler.instance.watchDrop(player, entry.slot, item) {
                 // Q在真实主手为空时不会产生PlayerDropItemEvent，因此在入站动作处结束显示。
                 if (!sessions.remove(uuid, entry)) false else {
                     entry.payload.guard?.close()
@@ -115,7 +96,7 @@ object VirtualItemSession {
         val name = ChatMessages.codes(Messages.text("qr-display.qr-item-name"))
         val lore = ChatMessages.codes(Messages.text("qr-display.qr-item-lore"))
         val meta = item.itemMeta
-        // 配置没变时不重复写入元数据；reload后下次补发自动更新。
+        // 配置没变时不重复写入元数据；下次打开时应用最新配置。
         val lines = if (lore.isEmpty()) emptyList() else lore.lines()
         if (meta.displayName != name || meta.lore.orEmpty() != lines) {
             meta.setDisplayName(name)

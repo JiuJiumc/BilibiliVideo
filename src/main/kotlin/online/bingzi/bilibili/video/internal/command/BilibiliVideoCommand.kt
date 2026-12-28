@@ -64,8 +64,8 @@ object BilibiliVideoCommand : CommandExecutor, TabCompleter {
                     if (bvid == null) { current.bilibiliMessage(Messages.text("command.video-usage", "sub" to (sub))); return@entity }
                     when(sub) {
                         "videoqr" -> {
-                            VirtualItemSession.sendVirtualItem(current,"https://www.bilibili.com/video/$bvid", video = true)
-                            current.bilibiliMessage(Messages.text("command.video-qr-generated"))
+                            VideoLink.show(current, bvid)
+
                         }
                         "triple" -> triple(current,bvid)
                         "reward" -> claim(current,bvid)
