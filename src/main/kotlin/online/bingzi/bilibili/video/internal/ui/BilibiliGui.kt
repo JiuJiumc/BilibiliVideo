@@ -79,7 +79,7 @@ internal object BilibiliGui : Listener {
         if (!config.enabled) { player.bilibiliMessage(config.message("disabled")); return }
         if (!player.hasPermission("bilibili.video.use")) return
         if (config.requirePack && !player.hasResourcePack()) { player.bilibiliMessage(config.message("resource-pack")); return }
-        val videos = RewardConfigManager.getConfiguredBvids().filter { it.matches(Regex("BV1[A-Za-z0-9]{9}")) }.map { bvid ->
+        val videos = config.videos.keys.toList().asReversed().map { bvid ->
             val custom = config.videos[bvid]
             Video(bvid, custom?.name ?: bvid, custom?.lore?.takeIf { it.isNotEmpty() }
                 ?: listOfNotNull(RewardConfigManager.resolveForBvid(bvid).template?.description))
@@ -87,7 +87,7 @@ internal object BilibiliGui : Listener {
         val session = Session(player.uniqueId, config, videos)
         if (!sessions.admit(session.id, session, config.maxSessions)) { player.bilibiliMessage(config.message("busy")); return }
         render(player, session)
-        if (GuiArt.hasMissing(config.title, "header") || config.labels.values.any { GuiArt.hasMissing(it, "label") } || videos.any { GuiArt.hasMissing(it.name, "label") }) {
+        if (GuiArt.hasMissing(config.title, "header") || config.labels.values.any { GuiArt.hasMissing(it, "label") }) {
             player.bilibiliMessage(config.message("unknown-glyph"))
         }
         val token = session.token
@@ -108,38 +108,31 @@ internal object BilibiliGui : Listener {
         if (!available || sessions[s.id] !== s) return
         val c = s.config
         val selected = s.selected
-        var title = GuiArt.base(selected != null)
+        var title = if (selected != null) GuiArt.base(true) else VideoGrid.title(
+            s.videos.size, s.page, if (s.loading) 0 else if (s.binding == null) 1 else 2
+        )
         fun word(value: String, x: Int, y: Int, width: Int, style: String = "label", color: String = "text", center: Boolean = true) {
             title = title.append(GuiArt.line(value, x, y, width, style, c.colors.getValue(color), center))
         }
-        word(c.title, 30, -4, 130, "header", "title", false)
+        if (selected != null) word(c.title, 30, -4, 130, "header", "title", false)
         val v = View(s.id)
         // 先完成标题再创建背包；没有重复bitmap provider或每次开菜单重新加载贴图。
         val buttons = mutableListOf<Triple<String, String, List<String>>>()
         fun button(action: String, name: String, lore: List<String> = emptyList()) { buttons.add(Triple(action, name, lore)) }
         button("close", c.label("close"))
         if (selected == null) {
-            word(if (s.loading) c.label("loading") else if (s.binding == null) c.label("unbound") else c.label("bound"), 20, 23, 90, "small", "title", false)
-            word(c.label("bind"), 137, 23, 45, "label", "text")
-            button("bind", c.label("bind"), listOf(s.binding ?: c.label("unbound")) + c.tips.getValue("bind"))
-            val count = maxOf(1, (s.videos.size + 2) / 3)
-            s.page = s.page.coerceIn(0, count - 1)
-            for (i in 0..2) {
-                val video = s.videos.getOrNull(s.page * 3 + i)
-                val x = 34 + 46 * i
-                word(video?.name ?: c.label("empty"), x, 46, 35)
-                if (video != null) {
-                    word(c.label("subtitle"), x, 77, 33, "small", "reward")
-                    word(c.label("inspect"), x, 87, 32, "small", "success")
-                    button("card$i", video.name, listOf(video.bvid) + video.lore + c.label("inspect"))
-                }
+            button("bind", c.label("bind"), listOf(s.binding ?: c.label(if (s.loading) "loading" else "unbound")) + c.tips.getValue("bind"))
+            val count = VideoGrid.pages(s.videos.size)
+            for (i in 0 until VideoGrid.SIZE) {
+                val idx = VideoGrid.index(s.page, i)
+                val video = s.videos.getOrNull(idx) ?: break
+                val label = VideoGrid.issue(s.videos.size - idx) + if (idx == 0) " · 最新发布" else " · 往期"
+                button("card$i", label, listOf(video.name, video.bvid).distinct() + video.lore + c.label("inspect"))
             }
-            word(c.label("previous"), 34, 105, 32)
-            word("${s.page + 1} / $count", 80, 105, 36, "label", "title")
-            word(c.label("next"), 126, 105, 32)
-            button("previous", c.label("previous")); button("next", c.label("next"))
+            if (s.page > 0) button("previous", c.label("previous"))
+            if (s.page + 1 < count) button("next", c.label("next"))
         } else {
-            word(selected.name, 23, 23, 104, "label", "title", false)
+            word(if (GuiArt.hasMissing(selected.name, "label")) selected.bvid else selected.name, 23, 23, 104, "label", "title", false)
             word(if (s.binding == null) c.label("unbound") else c.label("bound"), 146, 23, 35, "small", "title")
             val flags = s.status?.let { listOf(it.liked, it.coinCount > 0, it.favoured) }
             for ((i, key) in listOf("like", "coin", "favorite").withIndex()) {
@@ -155,16 +148,16 @@ internal object BilibiliGui : Listener {
             }
             button("back", c.label("back"))
         }
-        v.contents = GuiInventories.create(v, 54, title)
+        v.contents = GuiInventories.create(v, if (selected == null) 45 else 54, title)
         for ((action, name, lore) in buttons) {
-            val slotKey = if (action.startsWith("card")) "cards.${listOf("first", "second", "third")[action.last().digitToInt()]}" else action
+            val targets = if (selected == null) VideoGrid.slots(action) else c.slots.getValue(action)
             val item = ItemStack(c.material)
             item.editMeta { meta ->
                 meta.itemModel = NamespacedKey.fromString(c.model)
                 meta.displayName(Component.text(org.bukkit.ChatColor.stripColor(name) ?: name).color(NamedTextColor.YELLOW).decoration(TextDecoration.ITALIC, false))
                 meta.lore(lore.map { Component.text(org.bukkit.ChatColor.stripColor(it) ?: it).color(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false) })
             }
-            for (slot in c.slots.getValue(slotKey)) { v.contents.setItem(slot, item); v.actions[slot] = action }
+            for (slot in targets) { v.contents.setItem(slot, item); v.actions[slot] = action }
         }
         s.view = v // 替换发生在open前，旧InventoryClose不清理新页面。
         if (player.openInventory(v.contents) == null) sessions.remove(s.id, s)
@@ -193,16 +186,17 @@ internal object BilibiliGui : Listener {
     @EventHandler fun quit(e: PlayerQuitEvent) { sessions.remove(e.player.uniqueId) }
     private fun perform(player: Player, s: Session, action: String) {
         val c = s.config
+        if (!player.hasPermission("bilibili.video.use")) { player.closeInventory(); return }
         when {
             action == "close" -> { cue(player, c, "back"); player.closeInventory() }
             action == "bind" -> { cue(player, c, "click"); player.closeInventory(); player.performCommand("jjblbl qrcode") }
             action == "back" -> { cue(player, c, "back"); s.selected = null; s.status = null; render(player, s) }
             action == "previous" || action == "next" -> {
-                val next = (s.page + if (action == "next") 1 else -1).coerceIn(0, maxOf(0, (s.videos.size - 1) / 3))
+                val next = (s.page + if (action == "next") 1 else -1).coerceIn(0, VideoGrid.pages(s.videos.size) - 1)
                 if (next != s.page) { s.page = next; cue(player, c, "page"); render(player, s) }
             }
             action.startsWith("card") -> {
-                s.selected = s.videos.getOrNull(s.page * 3 + action.last().digitToInt()) ?: return
+                s.selected = s.videos.getOrNull(VideoGrid.index(s.page, action.last().digitToInt())) ?: return
                 s.status = null; cue(player, c, "select"); render(player, s)
             }
             action == "watch" -> { val bvid = s.selected?.bvid ?: return; cue(player, c, "click"); player.closeInventory(); player.performCommand("jjblbl videoqr $bvid") }

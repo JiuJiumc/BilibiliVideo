@@ -32,14 +32,12 @@ internal data class GuiSettings(
             val labels = strings("labels", labelKeys)
             val colors = strings("colors", listOf("title", "text", "muted", "success", "reward"))
             colors.values.forEach(GuiArt::validateColor)
-            val slotKeys = listOf("close", "bind", "cards.first", "cards.second", "cards.third", "previous", "next", "watch", "check", "claim", "back")
+            val slotKeys = listOf("close", "watch", "check", "claim", "back")
             val slots = slotKeys.associateWith { k -> y.getIntegerList("slots.$k").toList().also { list ->
                 require(list.isNotEmpty() && list.size <= 54 && list.all { it in 0..53 } && list.distinct().size == list.size) { "槽位无效: $k" }
             } }
-            for (page in listOf(listOf("close", "bind", "cards.first", "cards.second", "cards.third", "previous", "next"), listOf("close", "watch", "check", "claim", "back"))) {
-                val flat = page.flatMap { slots.getValue(it) }
-                require(flat.size == flat.distinct().size) { "同页按钮槽位不能重叠" }
-            }
+            val flat = slots.values.flatten()
+            require(flat.size == flat.distinct().size) { "详情按钮槽位不能重叠" }
             val model = y.getString("button-item-model")!!
             require(model.matches(Regex("[a-z0-9_.-]+:[a-z0-9_./-]+"))) { "物品模型ID无效" }
             val material = Material.matchMaterial(y.getString("button-material")!!) ?: error("按钮材质无效")

@@ -94,6 +94,20 @@ object RewardConfigManager {
 
     fun initialize() { file = loadYaml("config.yml"); loadSnapshot() }
 
+    // 仅离线提取 BV，不访问用户提供的网址，也不把跟踪参数写入数据库。
+    private val linkPattern = Regex("""(?:https?://(?:(?:www|m)[.])?bilibili[.]com/video/)?(BV1[A-Za-z0-9]{9})/?(?:[?#].*)?""")
+    internal fun videoIds(yaml: YamlConfiguration): List<String> {
+        val ids = yaml.getConfigurationSection("reward.videos")?.getKeys(false).orEmpty().toMutableSet()
+        val extra = yaml.get("reward.video-links") ?: return ids.toList()
+        require(extra is List<*>) { "reward.video-links 必须为链接列表" }
+        for (line in extra) {
+            val id = (line as? String)?.trim()?.let { linkPattern.matchEntire(it)?.groupValues?.get(1) }
+            require(id != null) { "请填写 BV 号或含 BV 号的 B 站视频链接" }
+            require(ids.add(id)) { "重复的视频 $id" }
+        }
+        return ids.toList()
+    }
+
     @Synchronized fun loadSnapshot() {
         val strategy = try {
             DedupStrategy.valueOf((file.getString("reward.dedup-strategy") ?: "PLAYER_ONLY").uppercase().replace("-", "_"))
@@ -101,7 +115,7 @@ object RewardConfigManager {
         file.getConfigurationSection("reward.templates")?.getKeys(false).orEmpty().forEach { key ->
             require(readTemplate(key) != null) { "奖励模板不能为空：$key" }
         }
-        val videos = file.getConfigurationSection("reward.videos")?.getKeys(false).orEmpty()
+        val videos = videoIds(file)
             .associateWith { id ->
                 require(id.matches(Regex("BV1[A-Za-z0-9]{9}"))) { "无效BV号：$id" }
                 readResolveForBvid(id).also { require(it.template != null) { "活动${id}的奖励模板不存在" } }
